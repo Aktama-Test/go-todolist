@@ -1,0 +1,80 @@
+name: Turbopack cold cache mount repro (T-14211)
+
+# A Turbopack build cache kept in a BuildKit cache mount loads slowly on a
+# freshly launched builder. Builds the same generated Next.js app on one Depot
+# project: seed, warm (same builder), then cold builds after the builder idles
+# out, with and without reading the cache into memory before `next build`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: Generated routes
+        required: false
+        default: "300"
+      components_per_page:
+        description: Generated components per route
+        required: false
+        default: "40"
+      idle_wait:
+        description: Seconds to wait so the builder is torn down (idle timeout is 2 min)
+        required: false
+        default: "200"
+
+jobs:
+  repro:
+    runs-on: depot-ubuntu-24.04-4
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Depot CLI
+        run: |
+          curl -L https://depot.dev/install-cli.sh | sh
+          echo "$HOME/.depot/bin" >> "$GITHUB_PATH"
+
+      - name: Generate app
+        run: |
+          python3 turbopack-cold-cache-t14211/gen.py ctx "${{ inputs.pages }}" "${{ inputs.components_per_page }}"
+          cp turbopack-cold-cache-t14211/Dockerfile ctx/
+          printf 'node_modules\n.next\n' > ctx/.dockerignore
+          du -sh ctx
+
+      - name: Builds
+        env:
+          DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }}
+          IDLE_WAIT: ${{ inputs.idle_wait }}
+        run: |
+          set -o pipefail
+          build() {
+            local label=$1 prewarm=$2
+            echo "==================== $label (prewarm=$prewarm) $(date -u +%H:%M:%SZ) ===================="
+            local start=$(date +%s)
+            depot build \
+              --project 2mtnv574xd \
+              --platform linux/amd64 \
+              --progress plain \
+              --build-arg RUN_ID="$label-$GITHUB_RUN_ID" \
+              --build-arg PREWARM="$prewarm" \
+              --output type=cacheonly \
+              ctx > "build-$label.log" 2>&1 || { echo "BUILD FAILED"; tail -60 "build-$label.log"; exit 1; }
+            echo "wall clock: $(( $(date +%s) - start ))s"
+            grep -E 'Build ID|launching|\[REPRO\]|Creating an optimized|Compiled successfully|Browserslist' "build-$label.log" | head -20
+          }
+          idle() { echo "--- waiting ${IDLE_WAIT}s for the builder to idle out ---"; sleep "$IDLE_WAIT"; }
+
+          build seed 0
+          build warm 0
+          idle; build cold-a 0
+          idle; build cold-prewarm-a 1
+          idle; build cold-b 0
+          idle; build cold-prewarm-b 1
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: build-*.log
