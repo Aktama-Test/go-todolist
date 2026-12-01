@@ -16,6 +16,10 @@ on:
         description: Generated components per route
         required: false
         default: "40"
+      cache_id:
+        description: BuildKit cache mount id for the Turbopack cache, so app sizes don't share a cache
+        required: false
+        default: "t14211-next"
       idle_wait:
         description: Seconds to wait so the builder is torn down (idle timeout is 2 min)
         required: false
@@ -39,7 +43,8 @@ jobs:
       - name: Generate app
         run: |
           python3 turbopack-cold-cache-t14211/gen.py ctx "${{ inputs.pages }}" "${{ inputs.components_per_page }}"
-          cp turbopack-cold-cache-t14211/Dockerfile ctx/
+          sed "s/id=t14211-next,/id=${{ inputs.cache_id }},/" turbopack-cold-cache-t14211/Dockerfile > ctx/Dockerfile
+          grep -o 'id=[^,]*,target=/app/.next/cache' ctx/Dockerfile
           printf 'node_modules\n.next\n' > ctx/.dockerignore
           du -sh ctx
 
