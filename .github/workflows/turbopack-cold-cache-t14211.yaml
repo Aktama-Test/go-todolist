@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 75
     permissions:
       contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v6
 
@@ -44,7 +45,6 @@ jobs:
 
       - name: Builds
         env:
-          DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }}
           IDLE_WAIT: ${{ inputs.idle_wait }}
         run: |
           set -o pipefail
