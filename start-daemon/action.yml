@@ -1,0 +1,10 @@
+name: 'Start background daemon'
+description: 'Starts a daemon that outlives this action'
+runs:
+  using: 'composite'
+  steps:
+    - shell: bash
+      run: |
+        nohup bash -c 'while true; do echo "file-tick $(date +%s)" >> /tmp/daemon.log; sleep 1; done' > /dev/null 2>&1 &
+        echo $! > /tmp/daemon.pid
+        echo "action started daemon pid $(cat /tmp/daemon.pid)"
