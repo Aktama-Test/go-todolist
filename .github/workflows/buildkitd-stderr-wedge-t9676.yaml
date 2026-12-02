@@ -17,6 +17,9 @@ jobs:
   wedge:
     runs-on: depot-ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Install Depot CLI (pinned)
         run: |
@@ -42,8 +45,6 @@ jobs:
           wc -c fail/Dockerfile ok/Dockerfile
 
       - name: Build 1, failing RUN with a long command
-        env:
-          DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }}
         run: |
           set +e
           start=$(date -u +%FT%TZ)
@@ -54,8 +55,6 @@ jobs:
           grep -E 'ERROR|did not complete' build1.log | cut -c1-200 | head -5
 
       - name: Build 2, trivial build on the same builder
-        env:
-          DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }}
         run: |
           set +e
           start=$(date -u +%FT%TZ)
