@@ -1,0 +1,7 @@
+name: 'Local path probe'
+description: 'Composite action used from a checked-out directory'
+runs:
+  using: 'composite'
+  steps:
+    - shell: bash
+      run: echo "LOCAL-PATH-ACTION-OK from checked-out go-todolist/setup-probe"
