@@ -1,0 +1,75 @@
+name: buildkitd stderr long-line wedge repro (T-9676)
+
+# A failed Solve is logged by buildkitd as one stderr line that includes the
+# full RUN command. With a command over 64 KiB, agentd's stderr scanner stops
+# reading, buildkitd blocks on its next log write, and the following build on
+# the same builder never starts. Run once with a small size as a control.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bytes:
+        description: Length of the failing RUN command in bytes (control 1000, repro 80000)
+        required: true
+        default: "80000"
+
+jobs:
+  wedge:
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Install Depot CLI (pinned)
+        run: |
+          curl -L https://depot.dev/install-cli.sh | sh -s 2.102.7
+          echo "$HOME/.depot/bin" >> "$GITHUB_PATH"
+
+      - name: Write Dockerfiles
+        env:
+          BYTES: ${{ inputs.bytes }}
+        run: |
+          mkdir -p fail ok
+          # The Dockerfile parser caps a physical line at 64 KiB, so split the
+          # command over continuation lines; the parser joins them into one RUN.
+          python3 - <<'PY'
+          import os
+          n = int(os.environ["BYTES"])
+          chunks = ["A" * 1000] * (n // 1000)
+          body = " \\\n    ".join(chunks)
+          with open("fail/Dockerfile", "w") as f:
+              f.write(f"FROM alpine:3.20\nRUN echo {body} > /dev/null; exit 1\n")
+          PY
+          printf 'FROM alpine:3.20\nRUN echo ok-%s\n' "$GITHUB_RUN_ID" > ok/Dockerfile
+          wc -c fail/Dockerfile ok/Dockerfile
+
+      - name: Build 1, failing RUN with a long command
+        env:
+          DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }}
+        run: |
+          set +e
+          start=$(date -u +%FT%TZ)
+          timeout 180 depot build --project 2mtnv574xd --platform linux/amd64 \
+            --progress plain --no-cache --output type=cacheonly fail > build1.log 2>&1
+          echo "build 1 exit=$? started=$start ended=$(date -u +%FT%TZ)"
+          grep -Eo 'build [a-z0-9]{10}|https://depot.dev/orgs/[^ ]+' build1.log | sort -u
+          grep -E 'ERROR|did not complete' build1.log | cut -c1-200 | head -5
+
+      - name: Build 2, trivial build on the same builder
+        env:
+          DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }}
+        run: |
+          set +e
+          start=$(date -u +%FT%TZ)
+          timeout 180 depot build --project 2mtnv574xd --platform linux/amd64 \
+            --progress plain --no-cache --output type=cacheonly ok > build2.log 2>&1
+          rc=$?
+          echo "build 2 exit=$rc started=$start ended=$(date -u +%FT%TZ)"
+          grep -Eo 'https://depot.dev/orgs/[^ ]+' build2.log | sort -u
+          tail -15 build2.log
+          if [ "$rc" = 124 ]; then echo "RESULT: build 2 hung (wedged)"; else echo "RESULT: build 2 finished"; fi
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-${{ inputs.bytes }}
+          path: build*.log
