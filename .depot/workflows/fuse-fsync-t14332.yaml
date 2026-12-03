@@ -1,0 +1,69 @@
+name: FUSE fsync on Metal kernel repro (T-14332)
+
+on:
+  workflow_dispatch: {}
+
+env:
+  ARCHIL_PATH: /tmp/archil-fsync
+  DISK_NAME: fuse-fsync-t14332
+  TRACE: /sys/kernel/tracing
+
+jobs:
+  fsync:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [depot-ubuntu-24.04, depot-ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Kernel
+        run: uname -a
+
+      - uses: depot/cache-mount@v1
+        with:
+          path: ${{ env.ARCHIL_PATH }}
+          name: ${{ env.DISK_NAME }}
+          debug: true
+
+      - name: Build go-fuse loopback as a control daemon
+        run: |
+          GOBIN=/tmp/bin go install github.com/hanwen/go-fuse/v2/example/loopback@latest
+          mkdir -p /tmp/lb-src /tmp/lb-mnt
+          sudo /tmp/bin/loopback -debug /tmp/lb-mnt /tmp/lb-src > /tmp/loopback.log 2>&1 &
+          for i in $(seq 1 50); do findmnt /tmp/lb-mnt >/dev/null && break; sleep 0.2; done
+          findmnt /tmp/lb-mnt
+          findmnt -T "$ARCHIL_PATH"
+
+      - name: Trace the kernel fsync path
+        run: |
+          sudo mountpoint -q "$TRACE" || sudo mount -t tracefs nodev "$TRACE"
+          sudo grep -E '^(fuse_fsync|fuse_fsync_common|fuse_simple_request|fuse_sync_writes)( |$)' "$TRACE/available_filter_functions" | tee /tmp/traceable
+          sudo sh -c "cat /tmp/traceable | cut -d' ' -f1 > $TRACE/set_ftrace_filter"
+          sudo sh -c "echo function > $TRACE/current_tracer"
+          sudo sh -c "echo > $TRACE/trace"
+          sudo sh -c "echo 1 > $TRACE/tracing_on"
+
+      - name: fsync on each mount
+        run: |
+          for target in /tmp/lb-mnt "$ARCHIL_PATH"; do
+            sudo sh -c "echo BEGIN $target > $TRACE/trace_marker"
+            sudo python3 - "$target" <<'PY'
+          import os, sys
+          p = os.path.join(sys.argv[1], f"fsync-{os.getpid()}")
+          fd = os.open(p, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o644)
+          os.write(fd, b"x" * 4096)
+          os.fsync(fd)
+          os.close(fd)
+          print(f"fsync ok: {p}")
+          PY
+            sudo sh -c "echo END $target > $TRACE/trace_marker"
+          done
+          sudo sh -c "echo 0 > $TRACE/tracing_on"
+
+      - name: Results
+        if: always()
+        run: |
+          echo "== kernel trace (python3 and markers only)"
+          sudo grep -E 'tracing_mark_write|python3' "$TRACE/trace" || true
+          echo "== control daemon saw FSYNC?"
+          grep -E 'FSYNC' /tmp/loopback.log || echo "no FSYNC in loopback debug log"
