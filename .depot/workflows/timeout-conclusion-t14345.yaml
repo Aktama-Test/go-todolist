@@ -1,0 +1,15 @@
+name: Timeout conclusion repro (T-14345)
+on:
+  workflow_dispatch:
+jobs:
+  job-timeout:
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - run: sleep 150
+  step-timeout:
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: sleep 150
+        timeout-minutes: 1
