@@ -1,0 +1,9 @@
+name: Timeout conclusion repro (T-14345)
+on:
+  workflow_dispatch:
+jobs:
+  times-out:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: sleep 150
