@@ -1,0 +1,13 @@
+name: GX mirror compile path repro (T-14502)
+on:
+  push:
+    branches: [main]
+    paths:
+      - .depot/workflows/gx-mirror-compile-t14502.yaml
+      - t14502-trigger.txt
+jobs:
+  probe:
+    runs-on: depot-ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "sha=${{ github.sha }}"
