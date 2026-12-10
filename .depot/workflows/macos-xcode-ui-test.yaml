@@ -1,0 +1,45 @@
+name: macOS on Depot CI Xcode UI test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ui-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - depot-macos-26
+          - depot-macos-27
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: xcode-ui-test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Environment
+        run: |
+          sw_vers
+          xcodebuild -version
+          echo "user=$(whoami) console=$(stat -f %Su /dev/console)"
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Pick a simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl list devices available | grep "$udid"
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+
+      - name: Run UI tests
+        run: |
+          xcodebuild test \
+            -project UITestDemo.xcodeproj \
+            -scheme UITestDemo \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            CODE_SIGNING_ALLOWED=NO

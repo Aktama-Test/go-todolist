@@ -1,0 +1,26 @@
+name: UITestDemo
+options:
+  bundleIdPrefix: dev.depot.test
+settings:
+  base:
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    SWIFT_VERSION: "5.0"
+targets:
+  UITestDemo:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [App]
+    scheme:
+      testTargets: [UITestDemoUITests]
+  UITestDemoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [UITests]
+    dependencies:
+      - target: UITestDemo
+    settings:
+      base:
+        TEST_TARGET_NAME: UITestDemo
