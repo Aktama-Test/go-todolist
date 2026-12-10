@@ -1,0 +1,31 @@
+name: macOS 27 on Depot CI Xcode UI test with name=iPhone 18
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ui-test:
+    runs-on: depot-macos-27
+    defaults:
+      run:
+        working-directory: xcode-ui-test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          USER="${USER:-$(whoami)}" xcodegen generate
+
+      - name: Which simulators match "iPhone 18"
+        run: |
+          xcrun simctl list devices available | grep -E "^--|iPhone 18 " || true
+          xcodebuild -showdestinations -project UITestDemo.xcodeproj -scheme UITestDemo | grep -E "name:iPhone 18[ ,}]" || true
+
+      - name: Run UI tests
+        run: |
+          xcodebuild test \
+            -project UITestDemo.xcodeproj \
+            -scheme UITestDemo \
+            -destination 'platform=iOS Simulator,name=iPhone 18' \
+            CODE_SIGNING_ALLOWED=NO
