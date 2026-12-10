@@ -35,6 +35,8 @@ jobs:
             | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
           xcrun simctl list devices available | grep "$udid"
           echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          time xcrun simctl bootstatus "$udid" -b
 
       - name: Run UI tests
         run: |
