@@ -1,0 +1,12 @@
+name: macOS on Depot CI SSH
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ssh:
+    runs-on: depot-macos-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hold the sandbox open
+        run: sleep 900
