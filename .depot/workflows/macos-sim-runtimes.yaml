@@ -1,0 +1,22 @@
+name: macOS on Depot CI simulator runtimes
+
+on:
+  workflow_dispatch:
+
+jobs:
+  runtimes:
+    runs-on: depot-macos-27
+    steps:
+      - name: Xcode and simulator runtimes
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          ls -d /Applications/Xcode*.app
+          echo "=== simctl runtime list ==="
+          xcrun simctl runtime list
+          echo "=== simctl list runtimes ==="
+          xcrun simctl list runtimes
+          echo "=== runtime volumes ==="
+          ls /Library/Developer/CoreSimulator/Volumes 2>&1
+          ls /Library/Developer/CoreSimulator/Profiles/Runtimes 2>&1
+          df -h | grep -i -E "simulator|coresim" || echo "no simulator volumes mounted"
