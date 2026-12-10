@@ -1,0 +1,23 @@
+name: macOS on Depot CI Tailscale
+
+on:
+  workflow_dispatch:
+
+jobs:
+  tailnet:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - depot-macos-27
+          - depot-ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Tailnet status
+        run: |
+          ts=$(command -v tailscale || ls /Applications/Tailscale.app/Contents/MacOS/Tailscale 2>/dev/null || true)
+          echo "tailscale binary: ${ts:-not found}"
+          [ -n "$ts" ] || exit 1
+          "$ts" wait --timeout=90s || echo "tailscale wait failed"
+          "$ts" status
+          "$ts" ip -4
