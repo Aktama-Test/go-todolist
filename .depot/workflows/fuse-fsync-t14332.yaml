@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [depot-ubuntu-24.04, depot-ubuntu-24.04-arm]
+        runner: [depot-ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Kernel
@@ -24,6 +24,11 @@ jobs:
           path: ${{ env.ARCHIL_PATH }}
           name: ${{ env.DISK_NAME }}
           debug: true
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
 
       - name: Build go-fuse loopback as a control daemon
         run: |

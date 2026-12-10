@@ -22,12 +22,12 @@ jobs:
         run: |
           sw_vers
           xcodebuild -version
-          echo "user=$(whoami) console=$(stat -f %Su /dev/console)"
+          echo "user=$(whoami) console=$(stat -f %Su /dev/console) USER=${USER:-unset} LOGNAME=${LOGNAME:-unset} HOME=${HOME:-unset}"
 
       - name: Generate Xcode project
         run: |
           brew install xcodegen
-          xcodegen generate
+          USER="${USER:-$(whoami)}" xcodegen generate
 
       - name: Pick a simulator
         run: |
