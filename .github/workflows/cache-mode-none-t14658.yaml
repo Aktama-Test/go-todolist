@@ -1,0 +1,35 @@
+name: cache-mode none repro (T-14658)
+on: workflow_dispatch
+
+jobs:
+  depot-none:
+    runs-on: depot-ubuntu-latest
+    cache-mode: none
+    steps:
+      - run: echo "ACTIONS_CACHE_MODE=$ACTIONS_CACHE_MODE"
+
+  depot-read:
+    runs-on: depot-ubuntu-latest
+    cache-mode: read
+    steps:
+      - run: echo "ACTIONS_CACHE_MODE=$ACTIONS_CACHE_MODE"
+
+  github-none-claims:
+    runs-on: ubuntu-latest
+    cache-mode: none
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const p = JSON.parse(Buffer.from(process.env.ACTIONS_RUNTIME_TOKEN.split('.')[1], 'base64url'));
+            core.info(`has ac: ${'ac' in p}; ac: ${JSON.stringify(p.ac)}`);
+
+  github-read-claims:
+    runs-on: ubuntu-latest
+    cache-mode: read
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const p = JSON.parse(Buffer.from(process.env.ACTIONS_RUNTIME_TOKEN.split('.')[1], 'base64url'));
+            core.info(`has ac: ${'ac' in p}; ac: ${JSON.stringify(p.ac)}`);
