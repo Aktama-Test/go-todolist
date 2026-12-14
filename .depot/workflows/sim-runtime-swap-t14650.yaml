@@ -1,0 +1,84 @@
+name: Simulator runtime swap shutdown repro (T-14650)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  swap:
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [iOS-27-1, iOS-27-3]
+        attempt: [1, 2, 3]
+    runs-on: depot-macos-27
+    timeout-minutes: 15
+    steps:
+      - name: Boot a simulator on the disk-image runtime and watch it through the swap
+        env:
+          RUNTIME_ID: com.apple.CoreSimulator.SimRuntime.${{ matrix.runtime }}
+        run: |
+          set -u
+          echo "vm boot:   $(sysctl -n kern.boottime)"
+          echo "job start: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+          runtimes() {
+            xcrun simctl runtime list -j 2>/dev/null | python3 -c '
+          import json, sys, os
+          rid = os.environ["RUNTIME_ID"]
+          for r in json.load(sys.stdin).values():
+              if r.get("runtimeIdentifier") == rid:
+                  print("   ", r.get("build"), "|", r.get("state"), "|", r.get("mountPath") or "NO MOUNT")
+          '
+          }
+
+          echo "=== t=${SECONDS}s runtime registrations for $RUNTIME_ID"
+          runtimes
+          DISK_PATH=$(runtimes | grep -o '/Library/Developer/CoreSimulator/Volumes/[^ ]*' | head -1)
+          echo "disk-image mount at start: ${DISK_PATH:-none}"
+
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys, os
+          devs = json.load(sys.stdin)["devices"].get(os.environ["RUNTIME_ID"], [])
+          iphones = [d for d in devs if d["name"].startswith("iPhone")]
+          print(iphones[0]["udid"] if iphones else "")
+          ')
+          if [ -z "$UDID" ]; then
+            echo "RESULT: no iPhone on $RUNTIME_ID"; exit 1
+          fi
+          echo "device: $UDID"
+
+          echo "=== t=${SECONDS}s booting"
+          xcrun simctl bootstatus "$UDID" -b > /tmp/bootstatus.log 2>&1
+          echo "=== t=${SECONDS}s bootstatus exit $? ($(tail -1 /tmp/bootstatus.log))"
+
+          SHUTDOWN_AT=""
+          for i in $(seq 1 40); do
+            STATE=$(xcrun simctl list devices -j | python3 -c '
+          import json, sys, os
+          for devs in json.load(sys.stdin)["devices"].values():
+              for d in devs:
+                  if d["udid"] == sys.argv[1]:
+                      print(d["state"])
+          ' "$UDID")
+            if xcrun simctl spawn "$UDID" /bin/echo ok > /dev/null 2>&1; then SPAWN=ok; else SPAWN=FAIL; fi
+            echo "=== t=${SECONDS}s device=$STATE spawn=$SPAWN"
+            runtimes
+            if [ "$STATE" != "Booted" ] && [ -z "$SHUTDOWN_AT" ]; then SHUTDOWN_AT=$SECONDS; fi
+            sleep 3
+          done
+
+          echo "=== t=${SECONDS}s launching Settings on the device"
+          xcrun simctl launch "$UDID" com.apple.Preferences 2>&1 | tail -2
+
+          echo "=== simdiskimaged swap lines since boot"
+          sudo -n log show --last 15m --style compact --info --predicate 'process == "simdiskimaged"' 2>/dev/null \
+            | grep -i -E "preferring cryptex variant|Unmounting" | cut -c1-260 | head -20
+
+          echo "=== CoreSimulator lines about this device"
+          sudo -n log show --last 15m --style compact --info --predicate 'subsystem == "com.apple.CoreSimulator"' 2>/dev/null \
+            | grep "$UDID" | grep -i -E "shut|state|boot" | cut -c1-260 | head -20
+
+          SWAPPED=no
+          if [ -n "$DISK_PATH" ] && sudo -n log show --last 15m --style compact --info --predicate 'process == "simdiskimaged"' 2>/dev/null \
+            | grep -q "Unmounting $DISK_PATH"; then SWAPPED=yes; fi
+          echo "RESULT runtime=$RUNTIME_ID disk_image_at_start=${DISK_PATH:-none} swapped=$SWAPPED shutdown_at=${SHUTDOWN_AT:-never} final_state=$STATE"
