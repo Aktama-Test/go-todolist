@@ -1,0 +1,60 @@
+name: upload endpoint probe repro (T-14654)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+
+jobs:
+  probe:
+    runs-on: depot-ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Probe upload endpoints
+        env:
+          TOKEN: ${{ github.token }}
+          REAL_GHA_RUN_ID: "49641099977"
+        run: |
+          set -u
+          echo "GITHUB_API_URL=$GITHUB_API_URL"
+          echo "GITHUB_RUN_ID=$GITHUB_RUN_ID GITHUB_RUN_ATTEMPT=$GITHUB_RUN_ATTEMPT"
+          echo "GITHUB_SHA=$GITHUB_SHA GITHUB_REF=$GITHUB_REF"
+
+          cat > probe.sarif <<'EOF'
+          {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json","runs":[{"tool":{"driver":{"name":"t14654-endpoint-probe","rules":[{"id":"T14654P","shortDescription":{"text":"probe"}}]}},"automationDetails":{"id":"t14654-endpoint-probe/"},"results":[{"ruleId":"T14654P","level":"note","message":{"text":"probe"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"main.go"},"region":{"startLine":1}}}]}]}]}
+          EOF
+          SARIF=$(gzip -c probe.sarif | base64 -w0)
+          REPO_API="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
+          START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+          call() {
+            label=$1 method=$2 path=$3 body=$4
+            code=$(curl -sS -o resp.json -w '%{http_code}' -X "$method" "$REPO_API/$path" \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/json" \
+              --data "$body")
+            echo "== $label: $method /$path -> HTTP $code"
+            head -c 400 resp.json; echo
+          }
+
+          analysis_body() {
+            jq -n --arg sarif "$SARIF" --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF" \
+              --arg key ".depot/workflows/upload-endpoint-probe-t14654.yaml:probe" \
+              --arg uri "file://$GITHUB_WORKSPACE" --arg start "$START" \
+              --argjson run "$1" --argjson attempt "$2" \
+              '{commit_oid:$sha, ref:$ref, analysis_key:$key, sarif:$sarif,
+                checkout_uri:$uri, started_at:$start, tool_names:["t14654-endpoint-probe"]}
+               + (if $run == null then {} else {workflow_run_id:$run, workflow_run_attempt:$attempt} end)'
+          }
+
+          call "A depot run id" PUT code-scanning/analysis "$(analysis_body "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT")"
+          call "B real GHA run id" PUT code-scanning/analysis "$(analysis_body "$REAL_GHA_RUN_ID" 1)"
+          call "C no run id" PUT code-scanning/analysis "$(analysis_body null null)"
+          call "D public sarifs" POST code-scanning/sarifs \
+            "$(jq -n --arg sarif "$SARIF" --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF" \
+               '{commit_sha:$sha, ref:$ref, sarif:$sarif, tool_name:"t14654-endpoint-probe"}')"
