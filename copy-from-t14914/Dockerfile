@@ -66,3 +66,12 @@ RUN echo "bust=$BUST" && cp -a /build /deploy
 FROM alpine:3.20 AS release-deploy
 COPY --from=gen-deploy /deploy /app
 RUN find /app -type f | wc -l
+
+FROM gen-dir AS gen-prewarm
+ARG BUST=0
+RUN --mount=type=bind,from=gen-tar,source=/build.tar,target=/t.tar echo "bust=$BUST" && cat /t.tar > /dev/null
+RUN echo "bust=$BUST" && find /build -type f -print0 | xargs -0 -P 64 -n 200 cat > /dev/null
+RUN echo "bust=$BUST" && cp -a /build /deploy
+
+FROM alpine:3.20 AS release-prewarm
+COPY --from=gen-prewarm /deploy /app
