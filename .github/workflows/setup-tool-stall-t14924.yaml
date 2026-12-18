@@ -10,9 +10,10 @@ jobs:
         tool: [node, python]
         # halfopen: proxy never closes the stalled connection after the client gives up.
         # close: proxy closes it as soon as the client sends FIN.
-        mode: [halfopen, close]
-    name: setup-${{ matrix.tool }} / ${{ matrix.mode }}
-    runs-on: depot-ubuntu-latest
+        mode: [halfopen]
+        runner: [ubuntu-latest]
+    name: ${{ matrix.runner }} / setup-${{ matrix.tool }} / ${{ matrix.mode }}
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Start stalling proxy
         run: |
@@ -58,7 +59,7 @@ jobs:
 
       - name: setup-node
         if: matrix.tool == 'node'
-        timeout-minutes: 15
+        timeout-minutes: 10
         uses: actions/setup-node@v7
         env:
           https_proxy: http://127.0.0.1:8080
@@ -67,7 +68,7 @@ jobs:
 
       - name: setup-python
         if: matrix.tool == 'python'
-        timeout-minutes: 15
+        timeout-minutes: 10
         uses: actions/setup-python@v7
         env:
           https_proxy: http://127.0.0.1:8080

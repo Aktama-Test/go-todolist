@@ -1,0 +1,45 @@
+name: GitHub release download stall comparison repro (T-14924)
+on:
+  workflow_dispatch:
+    inputs:
+      requests:
+        description: Downloads per job
+        default: "250"
+
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, depot-ubuntu-latest]
+        shard: [1, 2, 3, 4]
+    name: ${{ matrix.runner }} / shard ${{ matrix.shard }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - name: Download release assets
+        run: |
+          urls=(
+            "https://github.com/actions/python-versions/releases/download/3.12.13-27650778726/python-3.12.13-linux-24.04-x64.tar.gz"
+            "https://github.com/actions/node-versions/releases/download/22.3.0-9569309553/node-22.3.0-linux-x64.tar.gz"
+          )
+          n=${{ inputs.requests }}
+          for i in $(seq 1 "$n"); do echo "${urls[$((i % 2))]}"; done |
+            xargs -P 5 -I{} curl -sS -L -o /dev/null -r 0-1048575 \
+              --connect-timeout 30 --max-time 120 \
+              -w '%{exitcode} %{http_code} %{time_connect} %{time_appconnect} %{time_starttransfer} %{time_total} %{remote_ip} %{url_effective}\n' \
+              {} 2>>errors.log >> results.txt || true
+          echo "requests: $(wc -l < results.txt)"
+          echo "errors (non-zero exit or non-2xx):"
+          awk '$1 != 0 || $2 !~ /^2/' results.txt | head -50
+          echo "slow (>20s total):"
+          awk '$6 > 20' results.txt | head -50
+          echo "curl stderr:"
+          sort errors.log | uniq -c | sort -rn | head -20
+          awk '{t[NR]=$6} END {n=asort(t); printf "total time p50=%.2fs p99=%.2fs max=%.2fs\n", t[int(n*0.5)], t[int(n*0.99)], t[n]}' results.txt
+          {
+            echo "### ${{ matrix.runner }} shard ${{ matrix.shard }}"
+            echo "- requests: $(wc -l < results.txt)"
+            echo "- failed: $(awk '$1 != 0 || $2 !~ /^2/' results.txt | wc -l)"
+            echo "- slow >20s: $(awk '$6 > 20' results.txt | wc -l)"
+          } >> "$GITHUB_STEP_SUMMARY"
