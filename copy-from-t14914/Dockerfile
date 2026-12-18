@@ -58,3 +58,11 @@ RUN find /app -type f | wc -l
 FROM alpine:3.20 AS release-tar
 COPY --from=gen-tar /build.tar /app.tar
 RUN ls -l /app.tar
+
+FROM gen-dir AS gen-deploy
+ARG BUST=0
+RUN echo "bust=$BUST" && cp -a /build /deploy
+
+FROM alpine:3.20 AS release-deploy
+COPY --from=gen-deploy /deploy /app
+RUN find /app -type f | wc -l
