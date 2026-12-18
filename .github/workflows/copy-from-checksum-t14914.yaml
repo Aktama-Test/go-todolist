@@ -1,0 +1,62 @@
+name: COPY --from idle gap repro (T-14914)
+
+# A stage writes many small files, then another stage copies them with COPY --from.
+# release-dir copies the tree as is; release-tar copies one tar of the same bytes.
+# The gap is the time between the last gen step finishing and the COPY starting.
+# Depot timings come from the build IDs printed below; buildx timings from rawjson.
+
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: Number of files in the copied tree
+        required: false
+        default: "100000"
+
+jobs:
+  depot:
+    runs-on: depot-ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: depot/setup-action@v1
+      - name: Build both targets on Depot
+        env:
+          DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }}
+        run: |
+          for target in release-dir release-tar; do
+            echo "==================== $target ===================="
+            start=$(date +%s)
+            depot build --project 2mtnv574xd --platform linux/amd64 --progress plain --no-cache \
+              --build-arg FILES=${{ inputs.files }} --target "$target" --output type=cacheonly \
+              copy-from-t14914 > "depot-$target.log" 2>&1 || { tail -40 "depot-$target.log"; exit 1; }
+            echo "wall clock: $(( $(date +%s) - start ))s"
+            grep -o 'builds/[a-z0-9]\{10\}' "depot-$target.log" | sort -u
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: depot-logs
+          path: depot-*.log
+
+  buildx:
+    runs-on: depot-ubuntu-24.04-8
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/setup-buildx-action@v3
+      - name: Build both targets with local buildx
+        run: |
+          nproc; df -h /var/lib/docker | tail -1
+          for target in release-dir release-tar; do
+            echo "==================== $target ===================="
+            start=$(date +%s)
+            docker buildx build --platform linux/amd64 --progress rawjson --no-cache \
+              --build-arg FILES=${{ inputs.files }} --target "$target" --output type=cacheonly \
+              copy-from-t14914 > "buildx-$target.json" 2>&1 || { tail -40 "buildx-$target.json"; exit 1; }
+            echo "wall clock: $(( $(date +%s) - start ))s"
+            python3 copy-from-t14914/gap.py "buildx-$target.json"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: buildx-logs
+          path: buildx-*.json
