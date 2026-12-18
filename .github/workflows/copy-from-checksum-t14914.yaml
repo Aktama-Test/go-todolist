@@ -12,6 +12,10 @@ on:
         description: Number of files in the copied tree
         required: false
         default: "100000"
+      size:
+        description: Bytes per file
+        required: false
+        default: "4096"
 
 jobs:
   depot:
@@ -27,7 +31,7 @@ jobs:
             echo "==================== $target ===================="
             start=$(date +%s)
             depot build --project 2mtnv574xd --platform linux/amd64 --progress plain --no-cache \
-              --build-arg FILES=${{ inputs.files }} --target "$target" --output type=cacheonly \
+              --build-arg FILES=${{ inputs.files }} --build-arg SIZE=${{ inputs.size }} --target "$target" --output type=cacheonly \
               copy-from-t14914 > "depot-$target.log" 2>&1 || { tail -40 "depot-$target.log"; exit 1; }
             echo "wall clock: $(( $(date +%s) - start ))s"
             grep -o 'builds/[a-z0-9]\{10\}' "depot-$target.log" | sort -u
@@ -50,7 +54,7 @@ jobs:
             echo "==================== $target ===================="
             start=$(date +%s)
             docker buildx build --platform linux/amd64 --progress rawjson --no-cache \
-              --build-arg FILES=${{ inputs.files }} --target "$target" --output type=cacheonly \
+              --build-arg FILES=${{ inputs.files }} --build-arg SIZE=${{ inputs.size }} --target "$target" --output type=cacheonly \
               copy-from-t14914 > "buildx-$target.json" 2>&1 || { tail -40 "buildx-$target.json"; exit 1; }
             echo "wall clock: $(( $(date +%s) - start ))s"
             python3 copy-from-t14914/gap.py "buildx-$target.json"
