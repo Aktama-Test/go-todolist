@@ -27,7 +27,7 @@ jobs:
         env:
           DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }}
         run: |
-          for target in release-dir release-tar; do
+          for target in release-dir release-tar release-pnpm; do
             echo "==================== $target ===================="
             start=$(date +%s)
             depot build --project 2mtnv574xd --platform linux/amd64 --progress plain --no-cache \
@@ -50,7 +50,7 @@ jobs:
       - name: Build both targets with local buildx
         run: |
           nproc; df -h /var/lib/docker | tail -1
-          for target in release-dir release-tar; do
+          for target in release-dir release-tar release-pnpm; do
             echo "==================== $target ===================="
             start=$(date +%s)
             docker buildx build --platform linux/amd64 --progress rawjson --no-cache \
