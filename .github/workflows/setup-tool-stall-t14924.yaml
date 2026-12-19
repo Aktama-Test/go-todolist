@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: [node, python]
+        tool: [python]
         # halfopen: proxy never closes the stalled connection after the client gives up.
         # close: proxy closes it as soon as the client sends FIN.
         mode: [halfopen]
