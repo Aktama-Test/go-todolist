@@ -7,7 +7,7 @@ jobs:
     runs-on: depot-ubuntu-latest
     container: ubuntu:24.04
     steps:
-      - run: echo plain > /__w/job-container-marker-plain
+      - run: echo plain > "$GITHUB_WORKSPACE/job-container-marker-plain"
       - uses: depot/snapshot-action@v1
         with:
           image: t67llm9p7m.registry.depot.dev/job-container-snapshot:plain
@@ -19,7 +19,7 @@ jobs:
       options: --privileged -v /dev:/dev
     steps:
       - run: apt-get update && apt-get install -y sudo
-      - run: echo privileged > /__w/job-container-marker-privileged
+      - run: echo privileged > "$GITHUB_WORKSPACE/job-container-marker-privileged"
       - uses: depot/snapshot-action@v1
         with:
           image: t67llm9p7m.registry.depot.dev/job-container-snapshot:privileged
@@ -30,7 +30,7 @@ jobs:
       size: 2x8
       image: t67llm9p7m.registry.depot.dev/job-container-snapshot:plain
     steps:
-      - run: cat "$(dirname "$(dirname "$GITHUB_WORKSPACE")")/job-container-marker-plain"
+      - run: cat "$GITHUB_WORKSPACE/job-container-marker-plain"
       - name: Containers carried over from the snapshot
         run: docker ps -a --format '{{.ID}} {{.Image}} {{.Status}} {{.Labels}}'
 
@@ -40,6 +40,6 @@ jobs:
       size: 2x8
       image: t67llm9p7m.registry.depot.dev/job-container-snapshot:privileged
     steps:
-      - run: cat "$(dirname "$(dirname "$GITHUB_WORKSPACE")")/job-container-marker-privileged"
+      - run: cat "$GITHUB_WORKSPACE/job-container-marker-privileged"
       - name: Containers carried over from the snapshot
         run: docker ps -a --format '{{.ID}} {{.Image}} {{.Status}} {{.Labels}}'
