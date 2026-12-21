@@ -1,0 +1,45 @@
+name: Job container snapshot test
+on: workflow_dispatch
+
+jobs:
+  # The snapshot action calls sudo and mounts /dev/vda, which a default job container has neither of.
+  snapshot-plain:
+    runs-on: depot-ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - run: echo plain > /__w/job-container-marker-plain
+      - uses: depot/snapshot-action@v1
+        with:
+          image: t67llm9p7m.registry.depot.dev/job-container-snapshot:plain
+
+  snapshot-privileged:
+    runs-on: depot-ubuntu-latest
+    container:
+      image: ubuntu:24.04
+      options: --privileged -v /dev:/dev
+    steps:
+      - run: apt-get update && apt-get install -y sudo
+      - run: echo privileged > /__w/job-container-marker-privileged
+      - uses: depot/snapshot-action@v1
+        with:
+          image: t67llm9p7m.registry.depot.dev/job-container-snapshot:privileged
+
+  restore-plain:
+    needs: snapshot-plain
+    runs-on:
+      size: 2x8
+      image: t67llm9p7m.registry.depot.dev/job-container-snapshot:plain
+    steps:
+      - run: cat "$(dirname "$(dirname "$GITHUB_WORKSPACE")")/job-container-marker-plain"
+      - name: Containers carried over from the snapshot
+        run: docker ps -a --format '{{.ID}} {{.Image}} {{.Status}} {{.Labels}}'
+
+  restore-privileged:
+    needs: snapshot-privileged
+    runs-on:
+      size: 2x8
+      image: t67llm9p7m.registry.depot.dev/job-container-snapshot:privileged
+    steps:
+      - run: cat "$(dirname "$(dirname "$GITHUB_WORKSPACE")")/job-container-marker-privileged"
+      - name: Containers carried over from the snapshot
+        run: docker ps -a --format '{{.ID}} {{.Image}} {{.Status}} {{.Labels}}'
