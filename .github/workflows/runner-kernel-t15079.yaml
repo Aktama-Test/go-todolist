@@ -1,0 +1,18 @@
+name: Runner kernel version repro (T-15079)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  kernel:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [depot-ubuntu-24.04, depot-ubuntu-24.04-32, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - run: |
+          uname -a
+          cat /etc/os-release | grep PRETTY_NAME
+          grep -m1 -E '^(processor|model name)' /proc/cpuinfo || true
+          systemd-detect-virt || true
