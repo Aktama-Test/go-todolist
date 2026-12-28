@@ -1,0 +1,25 @@
+name: Runner registration version repro (T-15160)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - depot-ubuntu-24.04
+          - depot-ubuntu-24.04-arm
+          - depot-ubuntu-22.04
+          - depot-windows-2025-4
+    runs-on: ${{ matrix.runs-on }}
+    steps:
+      - uses: $/.github/actions/self-repo-probe
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/self-repo-outer
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go build ./...
+      - run: go test ./...
